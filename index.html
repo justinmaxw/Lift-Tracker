@@ -6,85 +6,129 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Lifts" />
-  <meta name="theme-color" content="#111111" />
+  <meta name="theme-color" content="#0a0a0b" />
   <title>Lifts</title>
   <style>
     :root {
-      --bg: #111;
-      --card: #1c1c1e;
-      --line: #333;
-      --text: #f2f2f2;
-      --muted: #8e8e93;
-      --accent: #0a84ff;
-      --danger: #ff453a;
+      --bg: #0a0a0b;
+      --card: #151517;
+      --card2: #1d1d20;
+      --line: #2a2a2e;
+      --text: #f5f5f6;
+      --muted: #77777e;
+      --accent: #ff5a1f;
+      --accent-dim: #3a1e12;
+      --danger: #ff3b30;
       --ok: #30d158;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0;
       background: var(--bg); color: var(--text);
-      font: 17px/1.4 -apple-system, system-ui, sans-serif;
+      font: 17px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
     body { padding-bottom: env(safe-area-inset-bottom); }
-    #root { max-width: 560px; margin: 0 auto; padding: 12px 14px 96px; }
-    h1 { font-size: 22px; margin: 8px 0 16px; }
-    h2 { font-size: 18px; margin: 20px 0 8px; }
+    #root { max-width: 560px; margin: 0 auto; padding: 16px 16px 100px; }
+    h1 {
+      font-size: 30px; font-weight: 800; letter-spacing: 1.5px;
+      text-transform: uppercase; margin: 8px 0 18px; line-height: 1;
+    }
+    h1::after {
+      content: ""; display: block; width: 44px; height: 4px;
+      background: var(--accent); border-radius: 2px; margin-top: 10px;
+    }
+    h2 {
+      font-size: 15px; font-weight: 800; letter-spacing: 1px;
+      text-transform: uppercase; color: var(--muted); margin: 22px 0 10px;
+    }
     .muted { color: var(--muted); }
     .small { font-size: 14px; }
     .card {
       background: var(--card); border: 1px solid var(--line);
-      border-radius: 12px; padding: 14px; margin-bottom: 12px;
+      border-radius: 16px; padding: 16px; margin-bottom: 12px;
     }
-    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+    label {
+      display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.8px;
+      text-transform: uppercase; color: var(--muted); margin: 0 0 6px;
+    }
     input {
-      width: 100%; min-height: 48px; padding: 0 12px;
-      background: #000; color: var(--text);
-      border: 1px solid var(--line); border-radius: 10px;
-      font-size: 17px;
+      width: 100%; min-height: 52px; padding: 0 14px;
+      background: #050506; color: var(--text);
+      border: 1.5px solid var(--line); border-radius: 12px;
+      font-size: 18px; font-weight: 600;
     }
     input:focus { outline: none; border-color: var(--accent); }
-    .row { display: flex; gap: 8px; }
+    .row { display: flex; gap: 10px; }
     .row > div { flex: 1; }
     button {
-      min-height: 48px; padding: 0 16px;
-      border: none; border-radius: 10px;
-      background: var(--card); color: var(--text);
-      font-size: 16px; font-weight: 600; cursor: pointer;
+      min-height: 52px; padding: 0 18px;
+      border: none; border-radius: 12px;
+      background: var(--card2); color: var(--text);
+      font-size: 15px; font-weight: 800; letter-spacing: 0.6px;
+      text-transform: uppercase; cursor: pointer;
     }
-    button.primary { background: var(--accent); color: #fff; width: 100%; }
-    button.ghost { background: transparent; border: 1px solid var(--line); }
-    button.danger { background: transparent; color: var(--danger); border: 1px solid var(--line); }
-    button.link { background: none; color: var(--accent); min-height: 0; padding: 4px 0; font-size: 15px; }
+    button.primary {
+      background: var(--accent); color: #0a0a0b; width: 100%;
+      font-size: 17px; letter-spacing: 1px;
+      box-shadow: 0 6px 20px -6px var(--accent);
+    }
+    button.primary:active { transform: translateY(1px); }
+    button.ghost { background: var(--card2); border: 1.5px solid var(--line); }
+    button.danger { background: transparent; color: var(--danger); border: 1.5px solid var(--line); }
+    button.link {
+      background: none; color: var(--accent); min-height: 0; padding: 4px 0;
+      font-size: 13px; letter-spacing: 0.6px;
+    }
     .tabbar {
       position: fixed; bottom: 0; left: 0; right: 0;
-      display: flex; background: var(--card); border-top: 1px solid var(--line);
+      display: flex; background: rgba(12,12,14,0.92); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--line);
       padding-bottom: env(safe-area-inset-bottom);
     }
     .tabbar button {
       flex: 1; background: none; border-radius: 0; color: var(--muted);
-      font-size: 13px; font-weight: 500; min-height: 56px;
+      font-size: 12px; font-weight: 800; letter-spacing: 1px; min-height: 60px;
+      border-top: 3px solid transparent; margin-top: -1px;
     }
-    .tabbar button.active { color: var(--accent); }
-    .err { color: var(--danger); font-size: 13px; margin: 4px 0 0; }
+    .tabbar button.active { color: var(--accent); border-top-color: var(--accent); }
+    .err { color: var(--danger); font-size: 13px; font-weight: 600; margin: 8px 0 0; }
     .entry {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 10px 0; border-bottom: 1px solid var(--line);
+      padding: 14px 0; border-bottom: 1px solid var(--line);
     }
     .entry:last-child { border-bottom: none; }
-    .entry .name { font-weight: 600; }
-    .entry .stat { color: var(--muted); font-size: 15px; }
+    .entry .name {
+      font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; font-size: 15px;
+    }
+    .entry .stat { color: var(--muted); font-size: 15px; font-weight: 600; }
+    .entry .stat b { color: var(--text); font-size: 26px; font-weight: 800; }
+    .entry .stat .unit { color: var(--muted); font-size: 15px; font-weight: 600; }
     .auto { position: relative; }
     .auto-list {
       position: absolute; z-index: 5; top: 100%; left: 0; right: 0;
-      background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-      margin-top: 4px; max-height: 220px; overflow-y: auto;
+      background: var(--card2); border: 1.5px solid var(--line); border-radius: 12px;
+      margin-top: 6px; max-height: 240px; overflow-y: auto;
+      box-shadow: 0 12px 30px -8px rgba(0,0,0,0.7);
     }
-    .auto-list div { padding: 12px; border-bottom: 1px solid var(--line); }
+    .auto-list div {
+      padding: 14px; border-bottom: 1px solid var(--line);
+      font-weight: 700; text-transform: uppercase; font-size: 14px; letter-spacing: 0.5px;
+    }
     .auto-list div:last-child { border-bottom: none; }
-    .spacer { height: 8px; }
+    .spacer { height: 10px; }
     .between { display: flex; justify-content: space-between; align-items: center; }
-    a.datelink { color: var(--accent); text-decoration: none; }
+    a.datelink {
+      color: var(--accent); text-decoration: none;
+      font-weight: 800; letter-spacing: 0.5px; font-size: 15px;
+    }
     .hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .rowcard {
+      display: flex; justify-content: space-between; align-items: center;
+      cursor: pointer;
+    }
+    .rowcard .date { font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    .chev { color: var(--accent); font-size: 22px; font-weight: 800; }
   </style>
 </head>
 <body>
@@ -278,7 +322,7 @@ function EntryRow({ store, entry, onUpdate, onDelete }) {
     <div className="entry">
       <div>
         <div className="name">{entry.name}</div>
-        <div className="stat">{entry.weight} × {entry.reps} × {entry.sets}</div>
+        <div className="stat"><b>{entry.weight}</b> <span className="unit">× {entry.reps} × {entry.sets}</span></div>
       </div>
       <div style={{ display: "flex", gap: 12 }}>
         <button className="link" onClick={() => setEditing(true)}>Edit</button>
@@ -377,16 +421,16 @@ function LogTab({ store, setStore }) {
         <>
           <h2>Recent</h2>
           {recent.map(w => (
-            <div className="card between" key={w.id} onClick={() => setActiveId(w.id)} style={{ cursor: "pointer" }}>
+            <div className="card rowcard" key={w.id} onClick={() => setActiveId(w.id)}>
               <div>
-                <div className="name" style={{ fontWeight: 600 }}>{w.date}</div>
-                <div className="muted small">
+                <div className="date">{w.date}</div>
+                <div className="muted small" style={{ marginTop: 4 }}>
                   {w.entries.length === 0 ? "empty" :
                     w.entries.map(e => e.name).slice(0, 3).join(", ") +
                     (w.entries.length > 3 ? "…" : "")}
                 </div>
               </div>
-              <span className="muted">›</span>
+              <span className="chev">›</span>
             </div>
           ))}
         </>
@@ -453,7 +497,7 @@ function LookupTab({ store, setStore }) {
             {g.items.slice(0, 5).map((r, i) => (
               <div className="entry" key={i}>
                 <a className="datelink" onClick={() => setOpenId(r.workoutId)}>{r.date}</a>
-                <span className="stat">{r.weight} × {r.reps} × {r.sets}</span>
+                <span className="stat"><b>{r.weight}</b> <span className="unit">× {r.reps} × {r.sets}</span></span>
               </div>
             ))}
           </div>
