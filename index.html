@@ -129,6 +129,45 @@
     }
     .rowcard .date { font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
     .chev { color: var(--accent); font-size: 22px; font-weight: 800; }
+
+    /* split chips */
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip {
+      min-height: 42px; padding: 0 14px; border-radius: 999px;
+      background: var(--card2); border: 1.5px solid var(--line); color: var(--muted);
+      font-size: 12px; font-weight: 800; letter-spacing: 0.5px;
+    }
+    .chip.on { background: var(--accent); color: #0a0a0b; border-color: var(--accent); }
+
+    /* week calendar */
+    .weeknav { margin-bottom: 14px; }
+    .weeklabel { font-weight: 800; text-transform: uppercase; letter-spacing: 1px; font-size: 14px; }
+    .daycard {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 16px; padding: 14px; margin-bottom: 10px;
+    }
+    .daycard.today { border-color: var(--accent); }
+    .dayhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+    .dow { font-weight: 800; text-transform: uppercase; letter-spacing: 1px; font-size: 17px; margin-right: 8px; }
+    .dnum { color: var(--muted); font-weight: 700; font-size: 13px; }
+    .todaytag {
+      background: var(--accent); color: #0a0a0b; font-size: 10px; font-weight: 800;
+      letter-spacing: 1px; text-transform: uppercase; padding: 3px 9px; border-radius: 999px;
+    }
+    .dayadd {
+      width: 100%; text-align: left; background: transparent;
+      border: 1.5px dashed var(--line); color: var(--muted);
+      min-height: 46px; padding: 0 14px; font-size: 12px; letter-spacing: 0.5px;
+    }
+    .dayadd.rest { opacity: 0.7; }
+    .dayadd.more { min-height: 40px; margin-top: 8px; }
+    .wkitem {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 14px; background: var(--card2); border: 1.5px solid var(--line);
+      border-radius: 12px; margin-bottom: 8px; cursor: pointer;
+    }
+    .wkitem:last-child { margin-bottom: 0; }
+    .wktype { font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -158,9 +197,50 @@ function save(store) {
   localStorage.setItem(KEY, JSON.stringify(store));
 }
 
-/* ---------- helpers ---------- */
+/* ---------- dates & weekly split ---------- */
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Your usual split, indexed by day of week (0 = Sunday … 6 = Saturday).
+// "" means a rest day. Edit these lines to change your routine.
+const WEEK_TEMPLATE = [
+  "",                     // Sunday
+  "Shoulders and Back",   // Monday
+  "Chest and Arms",       // Tuesday
+  "Legs and Shoulders",   // Wednesday
+  "Shoulders and Back",   // Thursday
+  "Chest and Arms",       // Friday
+  "Legs and Shoulders",   // Saturday
+];
+// distinct splits, used for the quick-pick chips
+const SPLITS = [...new Set(WEEK_TEMPLATE.filter(Boolean))];
+
+// parse "YYYY-MM-DD" as a LOCAL date (avoids a timezone off-by-one)
+function parseDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+function toISO(dt) {
+  return dt.getFullYear() + "-" +
+    String(dt.getMonth() + 1).padStart(2, "0") + "-" +
+    String(dt.getDate()).padStart(2, "0");
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => toISO(new Date());
+const dow = (iso) => parseDate(iso).getDay();            // 0 = Sun … 6 = Sat
+const defaultType = (iso) => WEEK_TEMPLATE[dow(iso)] || "";
+const fmtShort = (iso) => { const d = parseDate(iso); return MONTHS[d.getMonth()] + " " + d.getDate(); };
+const addDays = (iso, n) => { const d = parseDate(iso); d.setDate(d.getDate() + n); return toISO(d); };
+
+// the 7 ISO dates (Mon → Sun) of the week containing `anchor`
+function weekDays(anchor) {
+  const d = parseDate(anchor);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // back up to Monday
+  const out = [];
+  for (let i = 0; i < 7; i++) { out.push(toISO(d)); d.setDate(d.getDate() + 1); }
+  return out;
+}
 
 // all entries flattened with their workout, sorted newest-first by date then insertion order
 function allEntries(workouts) {
@@ -345,20 +425,30 @@ function WorkoutView({ store, setStore, workout, isActive }) {
   const updateEntry = (i, v) => mutate(w => { const es = [...w.entries]; es[i] = v; return { ...w, entries: es }; });
   const deleteEntry = (i) => mutate(w => ({ ...w, entries: w.entries.filter((_, x) => x !== i) }));
   const setDate = (d) => mutate(w => ({ ...w, date: d }));
+  const setType = (t) => mutate(w => ({ ...w, type: t }));
 
   function deleteWorkout() {
     if (!confirm("Delete this whole workout?")) return;
     setStore(s => ({ ...s, workouts: s.workouts.filter(w => w.id !== workout.id) }));
   }
 
+  const type = workout.type || "";
+
   return (
     <div>
       <div className="card">
-        <div className="between">
-          <div style={{ flex: 1 }}>
-            <label>Date</label>
-            <input type="date" value={workout.date} onChange={e => setDate(e.target.value)} />
-          </div>
+        <label>Date</label>
+        <input type="date" value={workout.date} onChange={e => setDate(e.target.value)} />
+        <div className="hint" style={{ marginTop: 6 }}>{DAYS_LONG[dow(workout.date)]}</div>
+        <div className="spacer" />
+        <label>Workout type</label>
+        <input value={type} placeholder="e.g. Shoulders and Back"
+          autoCapitalize="words" onChange={e => setType(e.target.value)} />
+        <div className="chips">
+          {SPLITS.map(s => (
+            <button key={s} className={"chip" + (type === s ? " on" : "")}
+              onClick={() => setType(s)}>{s}</button>
+          ))}
         </div>
         <div className="spacer" />
         <button className="danger" style={{ width: "100%" }} onClick={deleteWorkout}>Delete workout</button>
@@ -383,13 +473,14 @@ function WorkoutView({ store, setStore, workout, isActive }) {
   );
 }
 
-/* ---------- Log tab ---------- */
-function LogTab({ store, setStore }) {
+/* ---------- Week tab (calendar + logging) ---------- */
+function WeekTab({ store, setStore }) {
+  const [anchor, setAnchor] = useState(today());
   const [activeId, setActiveId] = useState(null);
   const active = store.workouts.find(w => w.id === activeId);
 
-  function startWorkout() {
-    const w = { id: uid(), date: today(), entries: [] };
+  function startWorkout(iso) {
+    const w = { id: uid(), date: iso, type: defaultType(iso), entries: [] };
     setStore(s => ({ ...s, workouts: [...s.workouts, w] }));
     setActiveId(w.id);
   }
@@ -407,34 +498,49 @@ function LogTab({ store, setStore }) {
     );
   }
 
-  const recent = [...store.workouts].sort((a, b) =>
-    a.date < b.date ? 1 : a.date > b.date ? -1 : 0).slice(0, 10);
+  const days = weekDays(anchor);
 
   return (
     <div>
-      <h1>Lifts</h1>
-      <button className="primary" onClick={startWorkout}>Start workout</button>
-      <div className="spacer" /><div className="spacer" />
-      {store.workouts.length === 0 ? (
-        <p className="muted">No workouts yet — start one.</p>
-      ) : (
-        <>
-          <h2>Recent</h2>
-          {recent.map(w => (
-            <div className="card rowcard" key={w.id} onClick={() => setActiveId(w.id)}>
+      <h1>Week</h1>
+      <div className="between weeknav">
+        <button className="link" onClick={() => setAnchor(addDays(anchor, -7))}>‹ Prev</button>
+        <span className="weeklabel">{fmtShort(days[0])} – {fmtShort(days[6])}</span>
+        <button className="link" onClick={() => setAnchor(addDays(anchor, 7))}>Next ›</button>
+      </div>
+
+      {days.map(iso => {
+        const dayWorkouts = store.workouts.filter(w => w.date === iso);
+        const plan = defaultType(iso);
+        const isToday = iso === today();
+        return (
+          <div className={"daycard" + (isToday ? " today" : "")} key={iso}>
+            <div className="dayhead">
               <div>
-                <div className="date">{w.date}</div>
-                <div className="muted small" style={{ marginTop: 4 }}>
-                  {w.entries.length === 0 ? "empty" :
-                    w.entries.map(e => e.name).slice(0, 3).join(", ") +
-                    (w.entries.length > 3 ? "…" : "")}
-                </div>
+                <span className="dow">{DAYS[dow(iso)]}</span>
+                <span className="dnum">{fmtShort(iso)}</span>
               </div>
-              <span className="chev">›</span>
+              {isToday && <span className="todaytag">Today</span>}
             </div>
-          ))}
-        </>
-      )}
+            {dayWorkouts.map(w => (
+              <div className="wkitem" key={w.id} onClick={() => setActiveId(w.id)}>
+                <div>
+                  <div className="wktype">{w.type || plan || "Workout"}</div>
+                  <div className="muted small">{w.entries.length} exercise{w.entries.length === 1 ? "" : "s"}</div>
+                </div>
+                <span className="chev">›</span>
+              </div>
+            ))}
+            {dayWorkouts.length === 0 ? (
+              <button className={"dayadd" + (plan ? "" : " rest")} onClick={() => startWorkout(iso)}>
+                {plan ? "＋ " + plan : "Rest — tap to log anyway"}
+              </button>
+            ) : (
+              <button className="dayadd more" onClick={() => startWorkout(iso)}>＋ Add another</button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -575,17 +681,17 @@ function DataTab({ store, setStore }) {
 /* ---------- App shell ---------- */
 function App() {
   const [store, setStore] = useState(load);
-  const [tab, setTab] = useState("log");
+  const [tab, setTab] = useState("week");
 
   useEffect(() => { save(store); }, [store]);
 
   return (
     <div>
-      {tab === "log" && <LogTab store={store} setStore={setStore} />}
+      {tab === "week" && <WeekTab store={store} setStore={setStore} />}
       {tab === "lookup" && <LookupTab store={store} setStore={setStore} />}
       {tab === "data" && <DataTab store={store} setStore={setStore} />}
       <div className="tabbar">
-        <button className={tab === "log" ? "active" : ""} onClick={() => setTab("log")}>Log</button>
+        <button className={tab === "week" ? "active" : ""} onClick={() => setTab("week")}>Week</button>
         <button className={tab === "lookup" ? "active" : ""} onClick={() => setTab("lookup")}>Lookup</button>
         <button className={tab === "data" ? "active" : ""} onClick={() => setTab("data")}>Data</button>
       </div>
