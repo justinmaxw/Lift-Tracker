@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Lifts" />
+  <meta name="theme-color" content="#111111" />
+  <title>Lifts</title>
+  <style>
+    :root {
+      --bg: #111;
+      --card: #1c1c1e;
+      --line: #333;
+      --text: #f2f2f2;
+      --muted: #8e8e93;
+      --accent: #0a84ff;
+      --danger: #ff453a;
+      --ok: #30d158;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font: 17px/1.4 -apple-system, system-ui, sans-serif;
+    }
+    body { padding-bottom: env(safe-area-inset-bottom); }
+    #root { max-width: 560px; margin: 0 auto; padding: 12px 14px 96px; }
+    h1 { font-size: 22px; margin: 8px 0 16px; }
+    h2 { font-size: 18px; margin: 20px 0 8px; }
+    .muted { color: var(--muted); }
+    .small { font-size: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 14px; margin-bottom: 12px;
+    }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+    input {
+      width: 100%; min-height: 48px; padding: 0 12px;
+      background: #000; color: var(--text);
+      border: 1px solid var(--line); border-radius: 10px;
+      font-size: 17px;
+    }
+    input:focus { outline: none; border-color: var(--accent); }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
+    button {
+      min-height: 48px; padding: 0 16px;
+      border: none; border-radius: 10px;
+      background: var(--card); color: var(--text);
+      font-size: 16px; font-weight: 600; cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #fff; width: 100%; }
+    button.ghost { background: transparent; border: 1px solid var(--line); }
+    button.danger { background: transparent; color: var(--danger); border: 1px solid var(--line); }
+    button.link { background: none; color: var(--accent); min-height: 0; padding: 4px 0; font-size: 15px; }
+    .tabbar {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      display: flex; background: var(--card); border-top: 1px solid var(--line);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .tabbar button {
+      flex: 1; background: none; border-radius: 0; color: var(--muted);
+      font-size: 13px; font-weight: 500; min-height: 56px;
+    }
+    .tabbar button.active { color: var(--accent); }
+    .err { color: var(--danger); font-size: 13px; margin: 4px 0 0; }
+    .entry {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid var(--line);
+    }
+    .entry:last-child { border-bottom: none; }
+    .entry .name { font-weight: 600; }
+    .entry .stat { color: var(--muted); font-size: 15px; }
+    .auto { position: relative; }
+    .auto-list {
+      position: absolute; z-index: 5; top: 100%; left: 0; right: 0;
+      background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+      margin-top: 4px; max-height: 220px; overflow-y: auto;
+    }
+    .auto-list div { padding: 12px; border-bottom: 1px solid var(--line); }
+    .auto-list div:last-child { border-bottom: none; }
+    .spacer { height: 8px; }
+    .between { display: flex; justify-content: space-between; align-items: center; }
+    a.datelink { color: var(--accent); text-decoration: none; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+const { useState, useEffect, useRef, useMemo } = React;
+const KEY = "lift-tracker-v1";
+
+/* ---------- storage ---------- */
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return { version: 1, workouts: [] };
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.workouts)) return { version: 1, workouts: [] };
+    return { version: 1, workouts: data.workouts };
+  } catch (e) {
+    return { version: 1, workouts: [] };
+  }
+}
+function save(store) {
+  localStorage.setItem(KEY, JSON.stringify(store));
+}
+
+/* ---------- helpers ---------- */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => new Date().toISOString().slice(0, 10);
+
+// all entries flattened with their workout, sorted newest-first by date then insertion order
+function allEntries(workouts) {
+  const rows = [];
+  workouts.forEach((w, wi) => {
+    (w.entries || []).forEach((e, ei) => {
+      rows.push({ ...e, date: w.date, workoutId: w.id, wi, ei });
+    });
+  });
+  // newest first: date desc, then later insertion (higher wi/ei) first
+  rows.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    if (a.wi !== b.wi) return b.wi - a.wi;
+    return b.ei - a.ei;
+  });
+  return rows;
+}
+
+function uniqueNames(workouts) {
+  const seen = new Map(); // lower -> stored casing
+  workouts.forEach(w => (w.entries || []).forEach(e => {
+    const k = e.name.toLowerCase();
+    if (!seen.has(k)) seen.set(k, e.name);
+  }));
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+// find the canonical stored casing for a typed name, or return the typed name
+function canonicalName(workouts, typed) {
+  const k = typed.trim().toLowerCase();
+  for (const w of workouts)
+    for (const e of (w.entries || []))
+      if (e.name.toLowerCase() === k) return e.name;
+  return typed.trim();
+}
+
+// most recent entry for an exercise name (case-insensitive)
+function lastEntryFor(workouts, name) {
+  const k = name.trim().toLowerCase();
+  const rows = allEntries(workouts).filter(r => r.name.toLowerCase() === k);
+  return rows[0] || null;
+}
+
+// most recently used sets value across all entries, else 3
+function defaultSets(workouts) {
+  const rows = allEntries(workouts);
+  return rows.length ? String(rows[0].sets) : "3";
+}
+
+/* ---------- entry form (shared by session + edit) ---------- */
+function EntryForm({ store, initial, onSave, onCancel, submitLabel }) {
+  const names = useMemo(() => uniqueNames(store.workouts), [store]);
+  const [name, setName] = useState(initial ? initial.name : "");
+  const [weight, setWeight] = useState(initial ? String(initial.weight) : "");
+  const [reps, setReps] = useState(initial ? String(initial.reps) : "");
+  const [sets, setSets] = useState(initial ? String(initial.sets) : defaultSets(store.workouts));
+  const [err, setErr] = useState("");
+  const [showList, setShowList] = useState(false);
+  const nameRef = useRef(null);
+
+  const matches = name.trim()
+    ? names.filter(n => n.toLowerCase().includes(name.trim().toLowerCase()) && n.toLowerCase() !== name.trim().toLowerCase())
+    : [];
+
+  function prefill(picked) {
+    setName(picked);
+    setShowList(false);
+    const last = lastEntryFor(store.workouts, picked);
+    if (last) {
+      setWeight(String(last.weight));
+      setReps(String(last.reps));
+      setSets(String(last.sets));
+    }
+  }
+
+  function submit() {
+    const nm = canonicalName(store.workouts, name);
+    if (!nm) return setErr("Enter an exercise name.");
+    const w = parseFloat(weight);
+    if (isNaN(w) || w < 0) return setErr("Weight must be a number ≥ 0.");
+    const r = parseInt(reps, 10);
+    if (isNaN(r) || r < 1) return setErr("Reps must be a whole number ≥ 1.");
+    const s = parseInt(sets, 10);
+    if (isNaN(s) || s < 1) return setErr("Sets must be a whole number ≥ 1.");
+    setErr("");
+    onSave({ name: nm, weight: w, reps: r, sets: s });
+    if (!initial) {
+      // adding mode: clear and refocus for the next exercise
+      setName(""); setWeight(""); setReps(""); setSets(String(s));
+      setShowList(false);
+      if (nameRef.current) nameRef.current.focus();
+    }
+  }
+
+  return (
+    <div>
+      <div className="auto">
+        <label>Exercise</label>
+        <input
+          ref={nameRef}
+          value={name}
+          placeholder="e.g. Bench Press"
+          autoCapitalize="words"
+          onChange={e => { setName(e.target.value); setShowList(true); }}
+          onFocus={() => setShowList(true)}
+          onBlur={() => setTimeout(() => setShowList(false), 150)}
+        />
+        {showList && matches.length > 0 && (
+          <div className="auto-list">
+            {matches.slice(0, 8).map(n => (
+              <div key={n} onMouseDown={() => prefill(n)}>{n}</div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="spacer" />
+      <div className="row">
+        <div>
+          <label>Weight</label>
+          <input inputMode="decimal" value={weight} placeholder="0"
+            onChange={e => setWeight(e.target.value)} />
+        </div>
+        <div>
+          <label>Reps</label>
+          <input inputMode="numeric" value={reps} placeholder="0"
+            onChange={e => setReps(e.target.value)} />
+        </div>
+        <div>
+          <label>Sets</label>
+          <input inputMode="numeric" value={sets} placeholder="3"
+            onChange={e => setSets(e.target.value)} />
+        </div>
+      </div>
+      {err && <p className="err">{err}</p>}
+      <div className="spacer" />
+      <button className="primary" onClick={submit}>{submitLabel || "Add exercise"}</button>
+      {onCancel && (<><div className="spacer" /><button className="ghost" style={{width:'100%'}} onClick={onCancel}>Cancel</button></>)}
+    </div>
+  );
+}
+
+/* ---------- one saved entry row, with edit/delete ---------- */
+function EntryRow({ store, entry, onUpdate, onDelete }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <div className="card">
+        <EntryForm
+          store={store}
+          initial={entry}
+          submitLabel="Save changes"
+          onSave={(v) => { onUpdate(v); setEditing(false); }}
+          onCancel={() => setEditing(false)}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="entry">
+      <div>
+        <div className="name">{entry.name}</div>
+        <div className="stat">{entry.weight} × {entry.reps} × {entry.sets}</div>
+      </div>
+      <div style={{ display: "flex", gap: 12 }}>
+        <button className="link" onClick={() => setEditing(true)}>Edit</button>
+        <button className="link" style={{ color: "var(--danger)" }}
+          onClick={() => { if (confirm("Delete this exercise?")) onDelete(); }}>Delete</button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- workout detail (session or past) ---------- */
+function WorkoutView({ store, setStore, workout, isActive }) {
+  function mutate(fn) {
+    setStore(s => {
+      const workouts = s.workouts.map(w => w.id === workout.id ? fn({ ...w, entries: [...w.entries] }) : w);
+      return { ...s, workouts };
+    });
+  }
+  const addEntry = (v) => mutate(w => ({ ...w, entries: [...w.entries, v] }));
+  const updateEntry = (i, v) => mutate(w => { const es = [...w.entries]; es[i] = v; return { ...w, entries: es }; });
+  const deleteEntry = (i) => mutate(w => ({ ...w, entries: w.entries.filter((_, x) => x !== i) }));
+  const setDate = (d) => mutate(w => ({ ...w, date: d }));
+
+  function deleteWorkout() {
+    if (!confirm("Delete this whole workout?")) return;
+    setStore(s => ({ ...s, workouts: s.workouts.filter(w => w.id !== workout.id) }));
+  }
+
+  return (
+    <div>
+      <div className="card">
+        <div className="between">
+          <div style={{ flex: 1 }}>
+            <label>Date</label>
+            <input type="date" value={workout.date} onChange={e => setDate(e.target.value)} />
+          </div>
+        </div>
+        <div className="spacer" />
+        <button className="danger" style={{ width: "100%" }} onClick={deleteWorkout}>Delete workout</button>
+      </div>
+
+      {workout.entries.length > 0 && (
+        <div className="card">
+          {workout.entries.map((e, i) => (
+            <EntryRow key={i} store={store} entry={e}
+              onUpdate={(v) => updateEntry(i, v)} onDelete={() => deleteEntry(i)} />
+          ))}
+        </div>
+      )}
+
+      {isActive && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Add exercise</h2>
+          <EntryForm store={store} onSave={addEntry} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Log tab ---------- */
+function LogTab({ store, setStore }) {
+  const [activeId, setActiveId] = useState(null);
+  const active = store.workouts.find(w => w.id === activeId);
+
+  function startWorkout() {
+    const w = { id: uid(), date: today(), entries: [] };
+    setStore(s => ({ ...s, workouts: [...s.workouts, w] }));
+    setActiveId(w.id);
+  }
+
+  if (active) {
+    return (
+      <div>
+        <div className="between">
+          <h1 style={{ margin: 0 }}>Workout</h1>
+          <button className="link" onClick={() => setActiveId(null)}>Done</button>
+        </div>
+        <div className="spacer" />
+        <WorkoutView store={store} setStore={setStore} workout={active} isActive={true} />
+      </div>
+    );
+  }
+
+  const recent = [...store.workouts].sort((a, b) =>
+    a.date < b.date ? 1 : a.date > b.date ? -1 : 0).slice(0, 10);
+
+  return (
+    <div>
+      <h1>Lifts</h1>
+      <button className="primary" onClick={startWorkout}>Start workout</button>
+      <div className="spacer" /><div className="spacer" />
+      {store.workouts.length === 0 ? (
+        <p className="muted">No workouts yet — start one.</p>
+      ) : (
+        <>
+          <h2>Recent</h2>
+          {recent.map(w => (
+            <div className="card between" key={w.id} onClick={() => setActiveId(w.id)} style={{ cursor: "pointer" }}>
+              <div>
+                <div className="name" style={{ fontWeight: 600 }}>{w.date}</div>
+                <div className="muted small">
+                  {w.entries.length === 0 ? "empty" :
+                    w.entries.map(e => e.name).slice(0, 3).join(", ") +
+                    (w.entries.length > 3 ? "…" : "")}
+                </div>
+              </div>
+              <span className="muted">›</span>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Lookup tab ---------- */
+function LookupTab({ store, setStore }) {
+  const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [openId, setOpenId] = useState(null);
+
+  const open = store.workouts.find(w => w.id === openId);
+  if (open) {
+    return (
+      <div>
+        <button className="link" onClick={() => setOpenId(null)}>‹ Back to search</button>
+        <div className="spacer" />
+        <WorkoutView store={store} setStore={setStore} workout={open} isActive={false} />
+      </div>
+    );
+  }
+
+  const rows = allEntries(store.workouts).filter(r => {
+    if (q.trim() && !r.name.toLowerCase().includes(q.trim().toLowerCase())) return false;
+    if (from && r.date < from) return false;
+    if (to && r.date > to) return false;
+    return true;
+  });
+
+  // group by exercise name (canonical casing)
+  const groups = {};
+  rows.forEach(r => {
+    const k = r.name.toLowerCase();
+    if (!groups[k]) groups[k] = { name: r.name, items: [] };
+    groups[k].items.push(r);
+  });
+  const groupList = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <div>
+      <h1>Lookup</h1>
+      <div className="card">
+        <label>Exercise</label>
+        <input value={q} placeholder="Search name…" onChange={e => setQ(e.target.value)} />
+        <div className="spacer" />
+        <div className="row">
+          <div><label>From</label><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></div>
+          <div><label>To</label><input type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
+        </div>
+      </div>
+
+      {store.workouts.length === 0 ? (
+        <p className="muted">No workouts yet — start one.</p>
+      ) : groupList.length === 0 ? (
+        <p className="muted">No matches.</p>
+      ) : (
+        groupList.map(g => (
+          <div className="card" key={g.name}>
+            <h2 style={{ marginTop: 0 }}>{g.name}</h2>
+            {g.items.slice(0, 5).map((r, i) => (
+              <div className="entry" key={i}>
+                <a className="datelink" onClick={() => setOpenId(r.workoutId)}>{r.date}</a>
+                <span className="stat">{r.weight} × {r.reps} × {r.sets}</span>
+              </div>
+            ))}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+/* ---------- Data tab (backup) ---------- */
+function DataTab({ store, setStore }) {
+  const fileRef = useRef(null);
+  const [msg, setMsg] = useState("");
+
+  function exportData() {
+    const blob = new Blob([JSON.stringify(store, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "lifts-" + today() + ".json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function onFile(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data;
+      try {
+        data = JSON.parse(reader.result);
+      } catch (err) {
+        setMsg("Import failed: not valid JSON.");
+        return;
+      }
+      if (!data || !Array.isArray(data.workouts)) {
+        setMsg("Import failed: missing workouts array.");
+        return;
+      }
+      const replace = confirm("OK = Replace all data.\nCancel = Merge (add new workouts only).");
+      if (replace) {
+        setStore({ version: 1, workouts: data.workouts });
+        setMsg("Replaced with " + data.workouts.length + " workouts.");
+      } else {
+        setStore(s => {
+          const ids = new Set(s.workouts.map(w => w.id));
+          const added = data.workouts.filter(w => w && w.id && !ids.has(w.id));
+          return { ...s, workouts: [...s.workouts, ...added] };
+        });
+        setMsg("Merged. See updated data.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
+
+  return (
+    <div>
+      <h1>Data</h1>
+      <div className="card">
+        <p className="muted small" style={{ marginTop: 0 }}>
+          {store.workouts.length} workout(s) stored locally on this device.
+        </p>
+        <button className="primary" onClick={exportData}>Export JSON</button>
+        <div className="spacer" />
+        <button className="ghost" style={{ width: "100%" }} onClick={() => fileRef.current.click()}>Import JSON</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: "none" }} onChange={onFile} />
+        {msg && <p className="err" style={{ color: "var(--ok)" }}>{msg}</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- App shell ---------- */
+function App() {
+  const [store, setStore] = useState(load);
+  const [tab, setTab] = useState("log");
+
+  useEffect(() => { save(store); }, [store]);
+
+  return (
+    <div>
+      {tab === "log" && <LogTab store={store} setStore={setStore} />}
+      {tab === "lookup" && <LookupTab store={store} setStore={setStore} />}
+      {tab === "data" && <DataTab store={store} setStore={setStore} />}
+      <div className="tabbar">
+        <button className={tab === "log" ? "active" : ""} onClick={() => setTab("log")}>Log</button>
+        <button className={tab === "lookup" ? "active" : ""} onClick={() => setTab("lookup")}>Lookup</button>
+        <button className={tab === "data" ? "active" : ""} onClick={() => setTab("data")}>Data</button>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
